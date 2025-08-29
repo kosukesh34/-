@@ -6,6 +6,7 @@
 //
 
 import SwiftUI
+import AVFoundation
 
 struct HIITView: View {
     @StateObject private var dataManager = WorkoutDataManager()
@@ -25,38 +26,65 @@ struct HIITView: View {
                 } else {
                     // HIITワークアウトリスト
                     if dataManager.hiitWorkouts.isEmpty {
-                        VStack(spacing: 20) {
+                        VStack(spacing: 30) {
                             Image(systemName: "timer")
-                                .font(.system(size: 60))
-                                .foregroundColor(.secondary)
+                                .font(.system(size: 80))
+                                .foregroundColor(.orange)
+                                .padding()
+                                .background(Color.orange.opacity(0.1))
+                                .clipShape(Circle())
                             
-                            Text("HIITワークアウトがありません")
-                                .font(.title2)
-                                .foregroundColor(.secondary)
-                            
-                            Text("新しいHIITワークアウトを作成して、高強度インターバルトレーニングを始めましょう！")
-                                .font(.body)
-                                .foregroundColor(.secondary)
-                                .multilineTextAlignment(.center)
-                                .padding(.horizontal)
-                            
-                            Button("HIITを作成") {
-                                showingAddHIIT = true
+                            VStack(spacing: 12) {
+                                Text("HIITワークアウトがありません")
+                                    .font(.title2)
+                                    .fontWeight(.bold)
+                                    .foregroundColor(.primary)
+                                
+                                Text("新しいHIITワークアウトを作成して、高強度インターバルトレーニングを始めましょう！")
+                                    .font(.body)
+                                    .foregroundColor(.secondary)
+                                    .multilineTextAlignment(.center)
+                                    .padding(.horizontal)
                             }
-                            .buttonStyle(.borderedProminent)
-                            .tint(.orange)
+                            
+                            Button(action: {
+                                showingAddHIIT = true
+                            }) {
+                                HStack {
+                                    Image(systemName: "plus.circle.fill")
+                                        .font(.headline)
+                                    Text("HIITを作成")
+                                        .font(.headline)
+                                        .fontWeight(.bold)
+                                }
+                                .foregroundColor(.white)
+                                .padding()
+                                .background(
+                                    LinearGradient(
+                                        gradient: Gradient(colors: [.orange, .red]),
+                                        startPoint: .leading,
+                                        endPoint: .trailing
+                                    )
+                                )
+                                .cornerRadius(15)
+                                .shadow(radius: 3)
+                            }
                         }
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .padding()
                     } else {
-                        List {
-                            ForEach(dataManager.hiitWorkouts) { workout in
-                                HIITWorkoutRow(workout: workout) {
-                                    showingHIITDetail = workout
-                                } onStart: {
-                                    activeWorkout = workout
-                                    isWorkoutActive = true
+                        ScrollView {
+                            LazyVStack(spacing: 16) {
+                                ForEach(dataManager.hiitWorkouts) { workout in
+                                    HIITWorkoutRow(workout: workout) {
+                                        showingHIITDetail = workout
+                                    } onStart: {
+                                        activeWorkout = workout
+                                        isWorkoutActive = true
+                                    }
                                 }
                             }
+                            .padding()
                         }
                     }
                 }
@@ -88,22 +116,31 @@ struct HIITWorkoutRow: View {
     let onStart: () -> Void
     
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 16) {
+            // ヘッダー
             HStack {
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: 6) {
                     Text(workout.name)
-                        .font(.headline)
+                        .font(.title2)
+                        .fontWeight(.bold)
+                        .foregroundColor(.primary)
                     
-                    Text("\(workout.exercises.count)種目 • \(workout.rounds)ラウンド")
-                        .font(.subheadline)
-                        .foregroundColor(.secondary)
+                    HStack(spacing: 12) {
+                        Label("\(workout.exercises.count)種目", systemImage: "figure.strengthtraining.traditional")
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                        
+                        Label("\(workout.rounds)ラウンド", systemImage: "repeat")
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                    }
                 }
                 
                 Spacer()
                 
                 VStack(alignment: .trailing, spacing: 4) {
                     Text(formatTime(workout.totalDuration))
-                        .font(.title2)
+                        .font(.title)
                         .fontWeight(.bold)
                         .foregroundColor(.orange)
                     
@@ -113,39 +150,75 @@ struct HIITWorkoutRow: View {
                 }
             }
             
-            HStack {
-                VStack(alignment: .leading, spacing: 2) {
+            // 設定情報
+            HStack(spacing: 20) {
+                VStack(spacing: 6) {
+                    Image(systemName: "flame.fill")
+                        .font(.title2)
+                        .foregroundColor(.red)
+                    
+                    Text("\(Int(workout.workInterval))秒")
+                        .font(.headline)
+                        .fontWeight(.bold)
+                        .foregroundColor(.red)
+                    
                     Text("作業時間")
                         .font(.caption)
                         .foregroundColor(.secondary)
-                    Text("\(Int(workout.workInterval))秒")
-                        .font(.subheadline)
-                        .fontWeight(.semibold)
                 }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 12)
+                .background(Color.red.opacity(0.1))
+                .cornerRadius(10)
                 
-                Spacer()
-                
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(spacing: 6) {
+                    Image(systemName: "pause.fill")
+                        .font(.title2)
+                        .foregroundColor(.blue)
+                    
+                    Text("\(Int(workout.restInterval))秒")
+                        .font(.headline)
+                        .fontWeight(.bold)
+                        .foregroundColor(.blue)
+                    
                     Text("休憩時間")
                         .font(.caption)
                         .foregroundColor(.secondary)
-                    Text("\(Int(workout.restInterval))秒")
-                        .font(.subheadline)
-                        .fontWeight(.semibold)
                 }
-                
-                Spacer()
-                
-                Button("開始") {
-                    onStart()
-                }
-                .buttonStyle(.borderedProminent)
-                .tint(.orange)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 12)
+                .background(Color.blue.opacity(0.1))
+                .cornerRadius(10)
             }
+            
+            // 開始ボタン
+            Button(action: onStart) {
+                HStack {
+                    Image(systemName: "play.fill")
+                        .font(.headline)
+                    Text("HIIT開始")
+                        .font(.headline)
+                        .fontWeight(.bold)
+                }
+                .foregroundColor(.white)
+                .frame(maxWidth: .infinity)
+                .padding()
+                .background(
+                    LinearGradient(
+                        gradient: Gradient(colors: [.orange, .red]),
+                        startPoint: .leading,
+                        endPoint: .trailing
+                    )
+                )
+                .cornerRadius(15)
+                .shadow(radius: 3)
+            }
+            .buttonStyle(PlainButtonStyle())
         }
         .padding()
-        .background(Color.gray.opacity(0.1))
-        .cornerRadius(12)
+        .background(Color.white)
+        .cornerRadius(16)
+        .shadow(radius: 5, x: 0, y: 2)
         .onTapGesture {
             onTap()
         }
@@ -168,6 +241,7 @@ struct ActiveHIITView: View {
     @State private var timeRemaining: TimeInterval
     @State private var isPaused = false
     @State private var showingPauseMenu = false
+    @State private var audioPlayer: AVAudioPlayer?
     
     private let timer = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
     
@@ -178,66 +252,137 @@ struct ActiveHIITView: View {
     }
     
     var body: some View {
-        VStack(spacing: 30) {
-            // ヘッダー
-            HStack {
-                Button("終了") {
-                    showingPauseMenu = true
-                }
-                .foregroundColor(.red)
-                
-                Spacer()
-                
-                Text("HIIT ワークアウト")
+        ZStack {
+            // 背景グラデーション
+            LinearGradient(
+                gradient: Gradient(colors: currentPhase == .work ? 
+                    [Color.red.opacity(0.1), Color.orange.opacity(0.1)] : 
+                    [Color.blue.opacity(0.1), Color.cyan.opacity(0.1)]),
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+            .ignoresSafeArea()
+            
+            VStack(spacing: 30) {
+                // ヘッダー
+                HStack {
+                    Button("終了") {
+                        showingPauseMenu = true
+                    }
+                    .foregroundColor(.red)
                     .font(.headline)
-                
-                Spacer()
-                
-                Button(isPaused ? "再開" : "一時停止") {
-                    isPaused.toggle()
-                }
-                .foregroundColor(.orange)
-            }
-            .padding()
-            
-            // 進捗表示
-            VStack(spacing: 20) {
-                Text("ラウンド \(currentRound)/\(workout.rounds)")
-                    .font(.title2)
-                    .fontWeight(.bold)
-                
-                Text("種目 \(currentExerciseIndex + 1)/\(workout.exercises.count)")
-                    .font(.title3)
-                    .foregroundColor(.secondary)
-            }
-            
-            // 現在の種目
-            if currentExerciseIndex < workout.exercises.count {
-                let currentExercise = workout.exercises[currentExerciseIndex]
-                VStack(spacing: 16) {
-                    Text(currentExercise.exercise.name)
-                        .font(.title)
+                    
+                    Spacer()
+                    
+                    Text("HIIT ワークアウト")
+                        .font(.headline)
                         .fontWeight(.bold)
                     
-                    Text(currentPhase == .work ? "作業中" : "休憩中")
-                        .font(.headline)
-                        .foregroundColor(currentPhase == .work ? .green : .blue)
+                    Spacer()
+                    
+                    Button(isPaused ? "再開" : "一時停止") {
+                        isPaused.toggle()
+                    }
+                    .foregroundColor(.orange)
+                    .font(.headline)
                 }
-            }
-            
-            // タイマー
-            VStack(spacing: 20) {
-                Text(formatTime(timeRemaining))
-                    .font(.system(size: 60, weight: .bold, design: .monospaced))
-                    .foregroundColor(currentPhase == .work ? .green : .blue)
+                .padding()
+                .background(Color.white.opacity(0.9))
+                .cornerRadius(15)
+                .shadow(radius: 5)
+                .padding(.horizontal)
                 
-                ProgressView()
-                    .progressViewStyle(LinearProgressViewStyle(tint: currentPhase == .work ? .green : .blue))
-                    .scaleEffect(x: 1, y: 3, anchor: .center)
+                // 進捗表示
+                VStack(spacing: 15) {
+                    HStack {
+                        VStack(spacing: 8) {
+                            Text("ラウンド")
+                                .font(.caption)
+                                .foregroundColor(.secondary)
+                            Text("\(currentRound)/\(workout.rounds)")
+                                .font(.title)
+                                .fontWeight(.bold)
+                                .foregroundColor(.orange)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding()
+                        .background(Color.white.opacity(0.9))
+                        .cornerRadius(12)
+                        .shadow(radius: 3)
+                        
+                        VStack(spacing: 8) {
+                            Text("種目")
+                                .font(.caption)
+                                .foregroundColor(.secondary)
+                            Text("\(currentExerciseIndex + 1)/\(workout.exercises.count)")
+                                .font(.title)
+                                .fontWeight(.bold)
+                                .foregroundColor(.blue)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding()
+                        .background(Color.white.opacity(0.9))
+                        .cornerRadius(12)
+                        .shadow(radius: 3)
+                    }
+                }
+                .padding(.horizontal)
+                
+                // 現在の種目
+                if currentExerciseIndex < workout.exercises.count {
+                    let currentExercise = workout.exercises[currentExerciseIndex]
+                    VStack(spacing: 20) {
+                        Text(currentExercise.exercise.name)
+                            .font(.system(size: 28, weight: .bold))
+                            .multilineTextAlignment(.center)
+                            .padding()
+                            .frame(maxWidth: .infinity)
+                            .background(Color.white.opacity(0.9))
+                            .cornerRadius(15)
+                            .shadow(radius: 5)
+                        
+                        HStack {
+                            Image(systemName: currentPhase == .work ? "flame.fill" : "pause.fill")
+                                .font(.title2)
+                                .foregroundColor(currentPhase == .work ? .red : .blue)
+                            
+                            Text(currentPhase == .work ? "作業中" : "休憩中")
+                                .font(.title2)
+                                .fontWeight(.bold)
+                                .foregroundColor(currentPhase == .work ? .red : .blue)
+                        }
+                        .padding()
+                        .background(currentPhase == .work ? Color.red.opacity(0.1) : Color.blue.opacity(0.1))
+                        .cornerRadius(12)
+                    }
                     .padding(.horizontal)
+                }
+                
+                // タイマー
+                VStack(spacing: 25) {
+                    Text(formatTime(timeRemaining))
+                        .font(.system(size: 72, weight: .bold, design: .monospaced))
+                        .foregroundColor(currentPhase == .work ? .red : .blue)
+                        .padding()
+                        .background(Color.white.opacity(0.9))
+                        .cornerRadius(20)
+                        .shadow(radius: 8)
+                    
+                    // プログレスバー
+                    VStack(spacing: 8) {
+                        ProgressView(value: getProgress())
+                            .progressViewStyle(LinearProgressViewStyle(tint: currentPhase == .work ? .red : .blue))
+                            .scaleEffect(x: 1, y: 4, anchor: .center)
+                            .padding(.horizontal)
+                        
+                        Text("残り \(Int(timeRemaining))秒")
+                            .font(.headline)
+                            .foregroundColor(.secondary)
+                    }
+                }
+                
+                Spacer()
             }
-            
-            Spacer()
         }
         .onReceive(timer) { _ in
             if !isPaused {
@@ -250,11 +395,19 @@ struct ActiveHIITView: View {
                 onComplete()
             }
         }
+        .onAppear {
+            playSound(for: .work)
+        }
     }
     
     private func updateTimer() {
         if timeRemaining > 0 {
             timeRemaining -= 1
+            
+            // 残り3秒で音を鳴らす
+            if timeRemaining <= 3 && timeRemaining > 0 {
+                playCountdownSound()
+            }
         } else {
             nextPhase()
         }
@@ -264,6 +417,7 @@ struct ActiveHIITView: View {
         if currentPhase == .work {
             currentPhase = .rest
             timeRemaining = workout.restInterval
+            playSound(for: .rest)
         } else {
             currentPhase = .work
             currentExerciseIndex += 1
@@ -273,12 +427,14 @@ struct ActiveHIITView: View {
                 currentRound += 1
                 
                 if currentRound > workout.rounds {
+                    playSound(for: .complete)
                     onComplete()
                     return
                 }
             }
             
             timeRemaining = workout.workInterval
+            playSound(for: .work)
         }
     }
     
@@ -292,11 +448,50 @@ struct ActiveHIITView: View {
         let seconds = Int(timeInterval) % 60
         return String(format: "%d:%02d", minutes, seconds)
     }
+    
+    // 音機能
+    private func playSound(for phase: WorkoutPhase) {
+        var soundName = ""
+        switch phase {
+        case .work:
+            soundName = "work_start"
+        case .rest:
+            soundName = "rest_start"
+        case .complete:
+            soundName = "workout_complete"
+        }
+        
+        if let soundURL = Bundle.main.url(forResource: soundName, withExtension: "wav") {
+            do {
+                audioPlayer = try AVAudioPlayer(contentsOf: soundURL)
+                audioPlayer?.play()
+            } catch {
+                print("音の再生に失敗しました: \(error)")
+            }
+        } else {
+            // システムサウンドを使用
+            let systemSoundID: SystemSoundID
+            switch phase {
+            case .work:
+                systemSoundID = 1005 // システムサウンド
+            case .rest:
+                systemSoundID = 1006
+            case .complete:
+                systemSoundID = 1007
+            }
+            AudioServicesPlaySystemSound(systemSoundID)
+        }
+    }
+    
+    private func playCountdownSound() {
+        AudioServicesPlaySystemSound(1103) // カウントダウン音
+    }
 }
 
 enum WorkoutPhase {
     case work
     case rest
+    case complete
 }
 
 struct HIITDetailView: View {
@@ -449,8 +644,6 @@ struct AddHIITView: View {
     @State private var workInterval: TimeInterval = 30
     @State private var restInterval: TimeInterval = 15
     @State private var rounds = 3
-    @State private var selectedExercises: [Exercise] = []
-    @State private var showingExercisePicker = false
     
     var body: some View {
         NavigationView {
@@ -477,24 +670,10 @@ struct AddHIITView: View {
                     Stepper("ラウンド数: \(rounds)", value: $rounds, in: 1...10)
                 }
                 
-                Section("種目") {
-                    ForEach(selectedExercises, id: \.id) { exercise in
-                        Text(exercise.name)
-                    }
-                    .onDelete(perform: deleteExercise)
-                    
-                    Button("種目を追加") {
-                        showingExercisePicker = true
-                    }
-                    .foregroundColor(.orange)
-                }
-                
-                if !selectedExercises.isEmpty {
-                    Section("プレビュー") {
-                        let totalDuration = TimeInterval(rounds) * (workInterval + restInterval) * TimeInterval(selectedExercises.count)
-                        Text("総時間: \(formatTime(totalDuration))")
-                            .font(.subheadline)
-                    }
+                Section("プレビュー") {
+                    let totalDuration = TimeInterval(rounds) * (workInterval + restInterval)
+                    Text("総時間: \(formatTime(totalDuration))")
+                        .font(.subheadline)
                 }
             }
             .navigationTitle("HIIT作成")
@@ -510,30 +689,23 @@ struct AddHIITView: View {
                     Button("保存") {
                         saveHIIT()
                     }
-                    .disabled(name.isEmpty || selectedExercises.isEmpty)
+                    .disabled(name.isEmpty)
                 }
             }
-            .sheet(isPresented: $showingExercisePicker) {
-                HIITExercisePickerView(selectedExercises: $selectedExercises)
-            }
         }
-    }
-    
-    private func deleteExercise(offsets: IndexSet) {
-        selectedExercises.remove(atOffsets: offsets)
     }
     
     private func saveHIIT() {
-        let hiitExercises = selectedExercises.map { exercise in
-            HIITExercise(exercise: exercise, workTime: workInterval, restTime: restInterval)
-        }
+        // デフォルトの種目を作成（種目名を入力する必要がないため）
+        let defaultExercise = Exercise(name: "HIIT運動", category: .cardio)
+        let hiitExercise = HIITExercise(exercise: defaultExercise, workTime: workInterval, restTime: restInterval)
         
         let hiitWorkout = HIITWorkout(
             name: name,
             workInterval: workInterval,
             restInterval: restInterval,
             rounds: rounds,
-            exercises: hiitExercises
+            exercises: [hiitExercise]
         )
         
         dataManager.addHIITWorkout(hiitWorkout)
@@ -547,76 +719,7 @@ struct AddHIITView: View {
     }
 }
 
-struct HIITExercisePickerView: View {
-    @Binding var selectedExercises: [Exercise]
-    
-    @Environment(\.dismiss) private var dismiss
-    @State private var searchText = ""
-    
-    var body: some View {
-        NavigationView {
-            VStack {
-                TextField("種目を検索", text: $searchText)
-                    .textFieldStyle(RoundedBorderTextFieldStyle())
-                    .padding()
-                
-                List {
-                    ForEach(filteredExercises) { exercise in
-                        Button(action: {
-                            if selectedExercises.contains(where: { $0.id == exercise.id }) {
-                                selectedExercises.removeAll { $0.id == exercise.id }
-                            } else {
-                                selectedExercises.append(exercise)
-                            }
-                        }) {
-                            HStack {
-                                VStack(alignment: .leading) {
-                                    Text(exercise.name)
-                                        .font(.headline)
-                                    Text(exercise.category.rawValue)
-                                        .font(.caption)
-                                        .foregroundColor(.secondary)
-                                }
-                                
-                                Spacer()
-                                
-                                if selectedExercises.contains(where: { $0.id == exercise.id }) {
-                                    Image(systemName: "checkmark.circle.fill")
-                                        .foregroundColor(.orange)
-                                }
-                            }
-                        }
-                        .buttonStyle(PlainButtonStyle())
-                    }
-                }
-            }
-            .navigationTitle("種目選択")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .navigationBarLeading) {
-                    Button("キャンセル") {
-                        dismiss()
-                    }
-                }
-                
-                ToolbarItem(placement: .navigationBarTrailing) {
-                    Button("完了") {
-                        dismiss()
-                    }
-                }
-            }
-        }
-    }
-    
-    private var filteredExercises: [Exercise] {
-        let exercises = WorkoutDataManager().exercises
-        if searchText.isEmpty {
-            return exercises
-        } else {
-            return exercises.filter { $0.name.localizedCaseInsensitiveContains(searchText) }
-        }
-    }
-}
+
 
 #Preview {
     HIITView()

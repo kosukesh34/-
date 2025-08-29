@@ -6,158 +6,324 @@
 //
 
 import SwiftUI
+import HealthKit
 
 struct NutritionView: View {
-    @StateObject private var dataManager = WorkoutDataManager()
-    @State private var selectedDate = Date()
+    @EnvironmentObject var dataManager: WorkoutDataManager
     @State private var showingAddMeal = false
-    @State private var showingNutritionInfo = false
-    
-    private let dateFormatter: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.dateFormat = "M月d日"
-        return formatter
-    }()
+    @State private var selectedDate = Date()
+    @State private var selectedMealType: MealType = .breakfast
     
     var body: some View {
         NavigationView {
-            VStack(spacing: 0) {
-                // 日付選択
-                HStack {
-                    Button(action: previousDay) {
-                        Image(systemName: "chevron.left")
+            ScrollView {
+                VStack(spacing: 20) {
+                    // HealthKit栄養データサマリー
+                    if dataManager.isHealthKitAuthorized {
+                        healthKitNutritionSummary
                     }
                     
-                    Spacer()
+                    // 今日の食事記録
+                    todayMealsSection
                     
-                    Text(dateFormatter.string(from: selectedDate))
-                        .font(.title2)
-                        .fontWeight(.bold)
+                    // 栄養素バランス
+                    nutritionBalanceSection
                     
-                    Spacer()
+                    // カロリー目標
+                    calorieGoalSection
                     
-                    Button(action: nextDay) {
-                        Image(systemName: "chevron.right")
-                    }
+                    // 水分摂取
+                    waterIntakeSection
                 }
                 .padding()
-                .background(Color.orange.opacity(0.1))
-                
-                // 栄養サマリー
-                NutritionSummaryView(dataManager: dataManager, date: selectedDate)
-                
-                // 食事記録
-                MealListView(dataManager: dataManager, date: selectedDate)
-                
-                Spacer()
             }
-            .navigationTitle("食事管理")
-            .navigationBarTitleDisplayMode(.inline)
+            .navigationTitle("栄養管理")
+            .navigationBarTitleDisplayMode(.large)
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
-                    Menu {
-                        Button("食事を追加") {
-                            showingAddMeal = true
-                        }
-                        Button("栄養学情報") {
-                            showingNutritionInfo = true
-                        }
+                    Button {
+                        showingAddMeal = true
                     } label: {
                         Image(systemName: "plus")
                     }
                 }
             }
             .sheet(isPresented: $showingAddMeal) {
-                AddMealView(dataManager: dataManager, date: selectedDate)
+                AddMealView()
             }
-            .sheet(isPresented: $showingNutritionInfo) {
-                NutritionInfoView()
+            .refreshable {
+                dataManager.fetchTodayHealthData()
             }
         }
     }
     
-    private func previousDay() {
-        if let newDate = Calendar.current.date(byAdding: .day, value: -1, to: selectedDate) {
-            selectedDate = newDate
-        }
-    }
-    
-    private func nextDay() {
-        if let newDate = Calendar.current.date(byAdding: .day, value: 1, to: selectedDate) {
-            selectedDate = newDate
-        }
-    }
-}
-
-struct NutritionSummaryView: View {
-    @ObservedObject var dataManager: WorkoutDataManager
-    let date: Date
-    
-    var body: some View {
+    private var healthKitNutritionSummary: some View {
         VStack(spacing: 16) {
-            Text("栄養サマリー")
-                .font(.headline)
-                .padding(.top)
+            HStack {
+                Text("HealthKit栄養データ")
+                    .font(.headline)
+                Spacer()
+                Image(systemName: "heart.fill")
+                    .foregroundColor(.red)
+            }
             
-            let dailyMeals = getDailyMeals()
-            let totalCalories = dailyMeals.reduce(0) { $0 + $1.totalCalories }
-            let totalProtein = dailyMeals.reduce(0) { $0 + $1.totalProtein }
-            let totalCarbs = dailyMeals.reduce(0) { $0 + $1.totalCarbs }
-            let totalFat = dailyMeals.reduce(0) { $0 + $1.totalFat }
-            
-            HStack(spacing: 20) {
-                NutritionCard(
-                    title: "カロリー",
-                    value: "\(Int(totalCalories))",
-                    unit: "kcal",
-                    color: .red,
-                    icon: "flame.fill"
-                )
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 2), spacing: 16) {
+                if let dietaryCalories = dataManager.healthKitData["dietaryCalories"] as? Double {
+                    NutritionCard(
+                        title: "摂取カロリー",
+                        value: String(format: "%.0f", dietaryCalories),
+                        unit: "kcal",
+                        icon: "flame.fill",
+                        color: .orange
+                    )
+                }
                 
-                NutritionCard(
+                if let dietaryProtein = dataManager.healthKitData["dietaryProtein"] as? Double {
+                    NutritionCard(
+                        title: "タンパク質",
+                        value: String(format: "%.1f", dietaryProtein),
+                        unit: "g",
+                        icon: "leaf.fill",
+                        color: .green
+                    )
+                }
+                
+                if let dietaryCarbs = dataManager.healthKitData["dietaryCarbs"] as? Double {
+                    NutritionCard(
+                        title: "炭水化物",
+                        value: String(format: "%.1f", dietaryCarbs),
+                        unit: "g",
+                        icon: "circle.fill",
+                        color: .blue
+                    )
+                }
+                
+                if let dietaryFat = dataManager.healthKitData["dietaryFat"] as? Double {
+                    NutritionCard(
+                        title: "脂質",
+                        value: String(format: "%.1f", dietaryFat),
+                        unit: "g",
+                        icon: "drop.fill",
+                        color: .yellow
+                    )
+                }
+            }
+        }
+        .padding()
+        .background(Color(.systemBackground))
+        .cornerRadius(12)
+        .shadow(radius: 2)
+    }
+    
+    private var todayMealsSection: some View {
+        VStack(spacing: 16) {
+            HStack {
+                Text("今日の食事")
+                    .font(.headline)
+                Spacer()
+            }
+            
+            let todayMeals = dataManager.mealRecords.filter { 
+                Calendar.current.isDate($0.date, inSameDayAs: Date()) 
+            }
+            
+            if todayMeals.isEmpty {
+                VStack(spacing: 12) {
+                    Image(systemName: "fork.knife")
+                        .font(.system(size: 40))
+                        .foregroundColor(.secondary)
+                    
+                    Text("今日の食事記録がありません")
+                        .font(.subheadline)
+                        .foregroundColor(.secondary)
+                    
+                    Button("食事を記録") {
+                        showingAddMeal = true
+                    }
+                    .buttonStyle(.borderedProminent)
+                }
+                .padding()
+                .background(Color(.systemGray6))
+                .cornerRadius(12)
+            } else {
+                VStack(spacing: 12) {
+                    ForEach(todayMeals) { meal in
+                        MealRow(meal: meal)
+                    }
+                }
+            }
+        }
+        .padding()
+        .background(Color(.systemBackground))
+        .cornerRadius(12)
+        .shadow(radius: 2)
+    }
+    
+    private var nutritionBalanceSection: some View {
+        VStack(spacing: 16) {
+            HStack {
+                Text("栄養素バランス")
+                    .font(.headline)
+                Spacer()
+            }
+            
+            let totalCalories = dataManager.mealRecords
+                .filter { Calendar.current.isDate($0.date, inSameDayAs: Date()) }
+                .reduce(0) { $0 + $1.totalCalories }
+            
+            let totalProtein = dataManager.mealRecords
+                .filter { Calendar.current.isDate($0.date, inSameDayAs: Date()) }
+                .reduce(0) { $0 + $1.totalProtein }
+            
+            let totalCarbs = dataManager.mealRecords
+                .filter { Calendar.current.isDate($0.date, inSameDayAs: Date()) }
+                .reduce(0) { $0 + $1.totalCarbs }
+            
+            let totalFat = dataManager.mealRecords
+                .filter { Calendar.current.isDate($0.date, inSameDayAs: Date()) }
+                .reduce(0) { $0 + $1.totalFat }
+            
+            VStack(spacing: 12) {
+                NutritionBalanceRow(
                     title: "タンパク質",
-                    value: "\(Int(totalProtein))",
-                    unit: "g",
-                    color: .blue,
+                    value: totalProtein,
+                    total: totalCalories,
+                    color: .green,
                     icon: "leaf.fill"
                 )
-            }
-            
-            HStack(spacing: 20) {
-                NutritionCard(
+                
+                NutritionBalanceRow(
                     title: "炭水化物",
-                    value: "\(Int(totalCarbs))",
-                    unit: "g",
-                    color: .green,
+                    value: totalCarbs,
+                    total: totalCalories,
+                    color: .blue,
                     icon: "circle.fill"
                 )
                 
-                NutritionCard(
+                NutritionBalanceRow(
                     title: "脂質",
-                    value: "\(Int(totalFat))",
-                    unit: "g",
-                    color: .orange,
+                    value: totalFat,
+                    total: totalCalories,
+                    color: .yellow,
                     icon: "drop.fill"
                 )
             }
-            
-            // 推奨摂取量との比較
-            NutritionComparisonView(
-                calories: totalCalories,
-                protein: totalProtein,
-                carbs: totalCarbs,
-                fat: totalFat
-            )
         }
         .padding()
-        .background(Color.gray.opacity(0.1))
+        .background(Color(.systemBackground))
         .cornerRadius(12)
-        .padding()
+        .shadow(radius: 2)
     }
     
-    private func getDailyMeals() -> [MealRecord] {
-        let calendar = Calendar.current
-        return dataManager.mealRecords.filter { calendar.isDate($0.date, inSameDayAs: date) }
+    private var calorieGoalSection: some View {
+        VStack(spacing: 16) {
+            HStack {
+                Text("カロリー目標")
+                    .font(.headline)
+                Spacer()
+            }
+            
+            if let userProfile = dataManager.userProfile {
+                let consumedCalories = dataManager.mealRecords
+                    .filter { Calendar.current.isDate($0.date, inSameDayAs: Date()) }
+                    .reduce(0) { $0 + $1.totalCalories }
+                
+                let targetCalories = userProfile.dailyCalorieNeeds
+                let progress = targetCalories > 0 ? consumedCalories / targetCalories : 0
+                
+                VStack(spacing: 12) {
+                    HStack {
+                        VStack(alignment: .leading) {
+                            Text("摂取カロリー")
+                                .font(.subheadline)
+                                .foregroundColor(.secondary)
+                            Text("\(Int(consumedCalories)) kcal")
+                                .font(.title2)
+                                .fontWeight(.bold)
+                        }
+                        
+                        Spacer()
+                        
+                        VStack(alignment: .trailing) {
+                            Text("目標")
+                                .font(.subheadline)
+                                .foregroundColor(.secondary)
+                            Text("\(Int(targetCalories)) kcal")
+                                .font(.title2)
+                                .fontWeight(.bold)
+                        }
+                    }
+                    
+                    ProgressView(value: min(progress, 1.0))
+                        .progressViewStyle(LinearProgressViewStyle(tint: .orange))
+                        .scaleEffect(x: 1, y: 2, anchor: .center)
+                    
+                    Text("残り \(max(0, Int(targetCalories - consumedCalories))) kcal")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                }
+            }
+        }
+        .padding()
+        .background(Color(.systemBackground))
+        .cornerRadius(12)
+        .shadow(radius: 2)
+    }
+    
+    private var waterIntakeSection: some View {
+        VStack(spacing: 16) {
+            HStack {
+                Text("水分摂取")
+                    .font(.headline)
+                Spacer()
+            }
+            
+            if let dietaryWater = dataManager.healthKitData["dietaryWater"] as? Double {
+                let waterLiters = dietaryWater / 1000
+                let targetWater = 2.0 // 一般的な目標: 2L
+                let progress = targetWater > 0 ? waterLiters / targetWater : 0
+                
+                VStack(spacing: 12) {
+                    HStack {
+                        VStack(alignment: .leading) {
+                            Text("摂取量")
+                                .font(.subheadline)
+                                .foregroundColor(.secondary)
+                            Text(String(format: "%.1f L", waterLiters))
+                                .font(.title2)
+                                .fontWeight(.bold)
+                        }
+                        
+                        Spacer()
+                        
+                        VStack(alignment: .trailing) {
+                            Text("目標")
+                                .font(.subheadline)
+                                .foregroundColor(.secondary)
+                            Text("\(targetWater) L")
+                                .font(.title2)
+                                .fontWeight(.bold)
+                        }
+                    }
+                    
+                    ProgressView(value: min(progress, 1.0))
+                        .progressViewStyle(LinearProgressViewStyle(tint: .cyan))
+                        .scaleEffect(x: 1, y: 2, anchor: .center)
+                    
+                    Text("残り \(String(format: "%.1f", max(0, targetWater - waterLiters))) L")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                }
+            } else {
+                Text("HealthKitから水分摂取データを取得できません")
+                    .font(.subheadline)
+                    .foregroundColor(.secondary)
+            }
+        }
+        .padding()
+        .background(Color(.systemBackground))
+        .cornerRadius(12)
+        .shadow(radius: 2)
     }
 }
 
@@ -165,8 +331,8 @@ struct NutritionCard: View {
     let title: String
     let value: String
     let unit: String
-    let color: Color
     let icon: String
+    let color: Color
     
     var body: some View {
         VStack(spacing: 8) {
@@ -174,15 +340,13 @@ struct NutritionCard: View {
                 .font(.title2)
                 .foregroundColor(color)
             
-            VStack(spacing: 2) {
-                Text(value)
-                    .font(.title2)
-                    .fontWeight(.bold)
-                
-                Text(unit)
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-            }
+            Text(value)
+                .font(.title2)
+                .fontWeight(.bold)
+            
+            Text(unit)
+                .font(.caption)
+                .foregroundColor(.secondary)
             
             Text(title)
                 .font(.caption)
@@ -190,136 +354,8 @@ struct NutritionCard: View {
         }
         .frame(maxWidth: .infinity)
         .padding()
-        .background(Color.white)
+        .background(color.opacity(0.1))
         .cornerRadius(8)
-        .shadow(radius: 2)
-    }
-}
-
-struct NutritionComparisonView: View {
-    let calories: Double
-    let protein: Double
-    let carbs: Double
-    let fat: Double
-    
-    // 推奨摂取量（例：70kgの成人男性）
-    private let recommendedCalories: Double = 2000
-    private let recommendedProtein: Double = 140 // 体重の2g/kg
-    private let recommendedCarbs: Double = 250
-    private let recommendedFat: Double = 65
-    
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("推奨摂取量との比較")
-                .font(.subheadline)
-                .fontWeight(.semibold)
-            
-            VStack(spacing: 8) {
-                ProgressRow(
-                    title: "カロリー",
-                    current: calories,
-                    recommended: recommendedCalories,
-                    unit: "kcal",
-                    color: .red
-                )
-                
-                ProgressRow(
-                    title: "タンパク質",
-                    current: protein,
-                    recommended: recommendedProtein,
-                    unit: "g",
-                    color: .blue
-                )
-                
-                ProgressRow(
-                    title: "炭水化物",
-                    current: carbs,
-                    recommended: recommendedCarbs,
-                    unit: "g",
-                    color: .green
-                )
-                
-                ProgressRow(
-                    title: "脂質",
-                    current: fat,
-                    recommended: recommendedFat,
-                    unit: "g",
-                    color: .orange
-                )
-            }
-        }
-        .padding()
-        .background(Color.white)
-        .cornerRadius(8)
-    }
-}
-
-struct ProgressRow: View {
-    let title: String
-    let current: Double
-    let recommended: Double
-    let unit: String
-    let color: Color
-    
-    private var progress: Double {
-        min(current / recommended, 1.0)
-    }
-    
-    var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack {
-                Text(title)
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-                
-                Spacer()
-                
-                Text("\(Int(current))/\(Int(recommended))\(unit)")
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-            }
-            
-            ProgressView()
-                .progressViewStyle(LinearProgressViewStyle(tint: color))
-                .scaleEffect(x: 1, y: 2, anchor: .center)
-        }
-    }
-}
-
-struct MealListView: View {
-    @ObservedObject var dataManager: WorkoutDataManager
-    let date: Date
-    
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("食事記録")
-                .font(.headline)
-                .padding(.horizontal)
-            
-            let dailyMeals = getDailyMeals()
-            
-            if dailyMeals.isEmpty {
-                VStack {
-                    Image(systemName: "fork.knife")
-                        .font(.largeTitle)
-                        .foregroundColor(.secondary)
-                    
-                    Text("この日の食事記録がありません")
-                        .foregroundColor(.secondary)
-                }
-                .frame(maxWidth: .infinity)
-                .padding()
-            } else {
-                ForEach(dailyMeals) { meal in
-                    MealRow(meal: meal)
-                }
-            }
-        }
-    }
-    
-    private func getDailyMeals() -> [MealRecord] {
-        let calendar = Calendar.current
-        return dataManager.mealRecords.filter { calendar.isDate($0.date, inSameDayAs: date) }
     }
 }
 
@@ -337,9 +373,9 @@ struct MealRow: View {
                 
                 Spacer()
                 
-                Text("\(Int(meal.totalCalories))kcal")
+                Text("\(Int(meal.totalCalories)) kcal")
                     .font(.subheadline)
-                    .foregroundColor(.secondary)
+                    .fontWeight(.semibold)
             }
             
             if !meal.foods.isEmpty {
@@ -351,7 +387,7 @@ struct MealRow: View {
                     }
                     
                     if meal.foods.count > 3 {
-                        Text("他 \(meal.foods.count - 3)品目")
+                        Text("他 \(meal.foods.count - 3) 品目")
                             .font(.caption)
                             .foregroundColor(.secondary)
                     }
@@ -366,136 +402,53 @@ struct MealRow: View {
             }
         }
         .padding()
-        .background(Color.white)
+        .background(Color(.systemGray6))
         .cornerRadius(8)
-        .shadow(radius: 1)
-        .padding(.horizontal)
     }
 }
 
-struct NutritionInfoView: View {
-    @Environment(\.dismiss) private var dismiss
-    
-    var body: some View {
-        NavigationView {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
-                    NutritionInfoSection(
-                        title: "タンパク質",
-                        description: "筋肉の修復と成長に不可欠な栄養素です。",
-                        benefits: [
-                            "筋肉の修復と成長",
-                            "免疫機能の向上",
-                            "満腹感の維持"
-                        ],
-                        sources: [
-                            "鶏肉、魚、卵",
-                            "豆類、ナッツ",
-                            "乳製品"
-                        ],
-                        recommended: "体重1kgあたり1.6-2.2g"
-                    )
-                    
-                    NutritionInfoSection(
-                        title: "炭水化物",
-                        description: "運動時の主要なエネルギー源です。",
-                        benefits: [
-                            "運動時のエネルギー供給",
-                            "グリコーゲンの補充",
-                            "脳の機能維持"
-                        ],
-                        sources: [
-                            "米、パン、パスタ",
-                            "果物、野菜",
-                            "豆類"
-                        ],
-                        recommended: "総カロリーの45-65%"
-                    )
-                    
-                    NutritionInfoSection(
-                        title: "脂質",
-                        description: "ホルモン産生と栄養素の吸収に重要です。",
-                        benefits: [
-                            "ホルモン産生",
-                            "脂溶性ビタミンの吸収",
-                            "細胞膜の構成"
-                        ],
-                        sources: [
-                            "オリーブオイル、アボカド",
-                            "ナッツ、種子",
-                            "魚の脂"
-                        ],
-                        recommended: "総カロリーの20-35%"
-                    )
-                }
-                .padding()
-            }
-            .navigationTitle("栄養学情報")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .navigationBarTrailing) {
-                    Button("完了") {
-                        dismiss()
-                    }
-                }
-            }
-        }
-    }
-}
-
-struct NutritionInfoSection: View {
+struct NutritionBalanceRow: View {
     let title: String
-    let description: String
-    let benefits: [String]
-    let sources: [String]
-    let recommended: String
+    let value: Double
+    let total: Double
+    let color: Color
+    let icon: String
+    
+    private var percentage: Double {
+        guard total > 0 else { return 0 }
+        return (value * 4) / total * 100 // タンパク質・炭水化物は4kcal/g、脂質は9kcal/g
+    }
     
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        HStack {
+            Image(systemName: icon)
+                .foregroundColor(color)
+                .frame(width: 24)
+            
             Text(title)
-                .font(.title2)
-                .fontWeight(.bold)
+                .foregroundColor(.primary)
             
-            Text(description)
-                .font(.body)
-                .foregroundColor(.secondary)
+            Spacer()
             
-            VStack(alignment: .leading, spacing: 8) {
-                Text("効果:")
-                    .font(.headline)
-                
-                ForEach(benefits, id: \.self) { benefit in
-                    Text("• \(benefit)")
-                        .font(.body)
-                }
-            }
-            
-            VStack(alignment: .leading, spacing: 8) {
-                Text("主な摂取源:")
-                    .font(.headline)
-                
-                ForEach(sources, id: \.self) { source in
-                    Text("• \(source)")
-                        .font(.body)
-                }
-            }
-            
-            VStack(alignment: .leading, spacing: 4) {
-                Text("推奨摂取量:")
-                    .font(.headline)
-                
-                Text(recommended)
-                    .font(.body)
-                    .foregroundColor(.orange)
+            VStack(alignment: .trailing) {
+                Text(String(format: "%.1f", value))
                     .fontWeight(.semibold)
+                Text("g")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+            }
+            
+            VStack(alignment: .trailing) {
+                Text(String(format: "%.1f%%", percentage))
+                    .fontWeight(.semibold)
+                    .foregroundColor(color)
             }
         }
-        .padding()
-        .background(Color.gray.opacity(0.1))
-        .cornerRadius(12)
+        .padding(.vertical, 4)
     }
 }
 
 #Preview {
     NutritionView()
+        .environmentObject(WorkoutDataManager())
 }

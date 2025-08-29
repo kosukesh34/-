@@ -6,6 +6,7 @@
 //
 
 import SwiftUI
+import HealthKit
 
 @main
 struct WorkOutAppApp: App {
@@ -17,6 +18,12 @@ struct WorkOutAppApp: App {
             ContentView()
                 .environmentObject(dataManager)
                 .environmentObject(themeManager)
+                .onAppear {
+                    // アプリ起動時にHealthKitデータを取得
+                    if dataManager.isHealthKitAuthorized {
+                        dataManager.fetchTodayHealthData()
+                    }
+                }
         }
     }
 }

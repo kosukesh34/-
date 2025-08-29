@@ -6,16 +6,17 @@
 //
 
 import SwiftUI
+import HealthKit
 
 struct AddMealView: View {
-    @ObservedObject var dataManager: WorkoutDataManager
-    let date: Date
-    
+    @EnvironmentObject var dataManager: WorkoutDataManager
     @Environment(\.dismiss) private var dismiss
+    
     @State private var mealType: MealType = .lunch
     @State private var foods: [FoodItem] = []
     @State private var notes: String = ""
     @State private var showingFoodPicker = false
+    @State private var selectedDate = Date()
     
     private let dateFormatter: DateFormatter = {
         let formatter = DateFormatter()
@@ -27,8 +28,7 @@ struct AddMealView: View {
         NavigationView {
             Form {
                 Section("日付・食事タイプ") {
-                    Text(dateFormatter.string(from: date))
-                        .foregroundColor(.secondary)
+                    DatePicker("日付", selection: $selectedDate, displayedComponents: .date)
                     
                     Picker("食事タイプ", selection: $mealType) {
                         ForEach(MealType.allCases, id: \.self) { type in
@@ -65,28 +65,28 @@ struct AddMealView: View {
                             HStack {
                                 Text("カロリー")
                                 Spacer()
-                                Text("\(Int(totalCalories))kcal")
+                                Text("\(Int(totalCalories)) kcal")
                                     .fontWeight(.semibold)
                             }
                             
                             HStack {
                                 Text("タンパク質")
                                 Spacer()
-                                Text("\(Int(totalProtein))g")
+                                Text("\(Int(totalProtein)) g")
                                     .fontWeight(.semibold)
                             }
                             
                             HStack {
                                 Text("炭水化物")
                                 Spacer()
-                                Text("\(Int(totalCarbs))g")
+                                Text("\(Int(totalCarbs)) g")
                                     .fontWeight(.semibold)
                             }
                             
                             HStack {
                                 Text("脂質")
                                 Spacer()
-                                Text("\(Int(totalFat))g")
+                                Text("\(Int(totalFat)) g")
                                     .fontWeight(.semibold)
                             }
                         }
@@ -98,8 +98,20 @@ struct AddMealView: View {
                     TextField("メモを入力", text: $notes, axis: .vertical)
                         .lineLimit(3...6)
                 }
+                
+                if dataManager.isHealthKitAuthorized {
+                    Section {
+                        HStack {
+                            Image(systemName: "heart.fill")
+                                .foregroundColor(.red)
+                            Text("HealthKitに保存されます")
+                                .font(.caption)
+                                .foregroundColor(.secondary)
+                        }
+                    }
+                }
             }
-            .navigationTitle("食事記録")
+            .navigationTitle("食事を追加")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {
@@ -121,19 +133,19 @@ struct AddMealView: View {
         }
     }
     
-    private func deleteFood(offsets: IndexSet) {
+    private func deleteFood(at offsets: IndexSet) {
         foods.remove(atOffsets: offsets)
     }
     
     private func saveMeal() {
-        let mealRecord = MealRecord(
-            date: date,
+        let meal = MealRecord(
+            date: selectedDate,
             mealType: mealType,
             foods: foods,
             notes: notes.isEmpty ? nil : notes
         )
         
-        dataManager.addMealRecord(mealRecord)
+        dataManager.addMealRecord(meal)
         dismiss()
     }
 }
@@ -146,106 +158,58 @@ struct FoodRow: View {
             HStack {
                 Text(food.name)
                     .font(.headline)
-                
                 Spacer()
-                
-                Text("\(Int(food.calories))kcal")
+                Text("\(Int(food.calories)) kcal")
                     .font(.subheadline)
                     .foregroundColor(.secondary)
             }
             
             HStack {
-                Text("\(Int(food.protein))g タンパク質")
-                Text("\(Int(food.carbs))g 炭水化物")
-                Text("\(Int(food.fat))g 脂質")
-            }
-            .font(.caption)
-            .foregroundColor(.secondary)
-            
-            if food.quantity != 1.0 {
-                Text("量: \(String(format: "%.1f", food.quantity))\(food.unit)")
+                Text("P: \(Int(food.protein))g")
+                    .font(.caption)
+                    .foregroundColor(.green)
+                
+                Text("C: \(Int(food.carbs))g")
+                    .font(.caption)
+                    .foregroundColor(.blue)
+                
+                Text("F: \(Int(food.fat))g")
                     .font(.caption)
                     .foregroundColor(.orange)
+                
+                Spacer()
+                
+                Text("\(Int(food.quantity))\(food.unit)")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
             }
         }
+        .padding(.vertical, 4)
     }
 }
 
 struct FoodPickerView: View {
     @Binding var foods: [FoodItem]
-    
     @Environment(\.dismiss) private var dismiss
     @State private var searchText = ""
-    @State private var showingAddCustomFood = false
     
     private let commonFoods = [
+        FoodItem(name: "白米", calories: 168, protein: 3.1, carbs: 36.8, fat: 0.3, quantity: 100, unit: "g"),
         FoodItem(name: "鶏胸肉", calories: 165, protein: 31, carbs: 0, fat: 3.6, quantity: 100, unit: "g"),
-        FoodItem(name: "白米", calories: 130, protein: 2.7, carbs: 28, fat: 0.3, quantity: 100, unit: "g"),
-        FoodItem(name: "卵", calories: 155, protein: 13, carbs: 1.1, fat: 11, quantity: 100, unit: "g"),
         FoodItem(name: "鮭", calories: 208, protein: 25, carbs: 0, fat: 12, quantity: 100, unit: "g"),
+        FoodItem(name: "卵", calories: 74, protein: 6.3, carbs: 0.4, fat: 5.0, quantity: 1, unit: "個"),
         FoodItem(name: "ブロッコリー", calories: 34, protein: 2.8, carbs: 7, fat: 0.4, quantity: 100, unit: "g"),
-        FoodItem(name: "アボカド", calories: 160, protein: 2, carbs: 9, fat: 15, quantity: 100, unit: "g"),
-        FoodItem(name: "バナナ", calories: 89, protein: 1.1, carbs: 23, fat: 0.3, quantity: 100, unit: "g"),
-        FoodItem(name: "ギリシャヨーグルト", calories: 59, protein: 10, carbs: 3.6, fat: 0.4, quantity: 100, unit: "g"),
+        FoodItem(name: "バナナ", calories: 89, protein: 1.1, carbs: 23, fat: 0.3, quantity: 1, unit: "本"),
+        FoodItem(name: "ヨーグルト", calories: 59, protein: 10, carbs: 3.6, fat: 0.4, quantity: 100, unit: "g"),
         FoodItem(name: "アーモンド", calories: 579, protein: 21, carbs: 22, fat: 50, quantity: 100, unit: "g"),
         FoodItem(name: "オートミール", calories: 389, protein: 17, carbs: 66, fat: 7, quantity: 100, unit: "g"),
-        FoodItem(name: "さつまいも", calories: 86, protein: 1.6, carbs: 20, fat: 0.1, quantity: 100, unit: "g"),
-        FoodItem(name: "豆腐", calories: 76, protein: 8, carbs: 1.9, fat: 4.8, quantity: 100, unit: "g"),
-        FoodItem(name: "キヌア", calories: 120, protein: 4.4, carbs: 22, fat: 1.9, quantity: 100, unit: "g"),
-        FoodItem(name: "チアシード", calories: 486, protein: 17, carbs: 42, fat: 31, quantity: 100, unit: "g"),
-        FoodItem(name: "ほうれん草", calories: 23, protein: 2.9, carbs: 3.6, fat: 0.4, quantity: 100, unit: "g")
+        FoodItem(name: "牛乳", calories: 42, protein: 3.4, carbs: 5, fat: 1, quantity: 100, unit: "ml"),
+        FoodItem(name: "パン", calories: 265, protein: 9, carbs: 49, fat: 3.2, quantity: 100, unit: "g"),
+        FoodItem(name: "トマト", calories: 18, protein: 0.9, carbs: 3.9, fat: 0.2, quantity: 100, unit: "g"),
+        FoodItem(name: "りんご", calories: 52, protein: 0.3, carbs: 14, fat: 0.2, quantity: 100, unit: "g"),
+        FoodItem(name: "チーズ", calories: 402, protein: 25, carbs: 1.3, fat: 33, quantity: 100, unit: "g"),
+        FoodItem(name: "豆腐", calories: 76, protein: 8, carbs: 1.9, fat: 4.8, quantity: 100, unit: "g")
     ]
-    
-    var body: some View {
-        NavigationView {
-            VStack {
-                // 検索バー
-                HStack {
-                    Image(systemName: "magnifyingglass")
-                        .foregroundColor(.secondary)
-                    
-                    TextField("食品を検索", text: $searchText)
-                        .textFieldStyle(PlainTextFieldStyle())
-                }
-                .padding()
-                .background(Color.gray.opacity(0.1))
-                .cornerRadius(10)
-                .padding()
-                
-                // 食品リスト
-                List {
-                    ForEach(filteredFoods) { food in
-                        Button(action: {
-                            addFood(food)
-                        }) {
-                            FoodPickerRow(food: food)
-                        }
-                        .buttonStyle(PlainButtonStyle())
-                    }
-                }
-            }
-            .navigationTitle("食品選択")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .navigationBarLeading) {
-                    Button("キャンセル") {
-                        dismiss()
-                    }
-                }
-                
-                ToolbarItem(placement: .navigationBarTrailing) {
-                    Button("カスタム追加") {
-                        showingAddCustomFood = true
-                    }
-                }
-            }
-            .sheet(isPresented: $showingAddCustomFood) {
-                AddCustomFoodView { customFood in
-                    foods.append(customFood)
-                }
-            }
-        }
-    }
     
     private var filteredFoods: [FoodItem] {
         if searchText.isEmpty {
@@ -255,150 +219,55 @@ struct FoodPickerView: View {
         }
     }
     
-    private func addFood(_ food: FoodItem) {
-        foods.append(food)
-    }
-}
-
-struct FoodPickerRow: View {
-    let food: FoodItem
-    
-    var body: some View {
-        HStack {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(food.name)
-                    .font(.headline)
-                
-                HStack {
-                    Text("\(Int(food.protein))g タンパク質")
-                    Text("\(Int(food.carbs))g 炭水化物")
-                    Text("\(Int(food.fat))g 脂質")
-                }
-                .font(.caption)
-                .foregroundColor(.secondary)
-            }
-            
-            Spacer()
-            
-            VStack(alignment: .trailing, spacing: 4) {
-                Text("\(Int(food.calories))kcal")
-                    .font(.subheadline)
-                    .fontWeight(.semibold)
-                
-                Text("100g")
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-            }
-        }
-    }
-}
-
-struct AddCustomFoodView: View {
-    let onAdd: (FoodItem) -> Void
-    
-    @Environment(\.dismiss) private var dismiss
-    @State private var name = ""
-    @State private var calories: Double = 100
-    @State private var protein: Double = 10
-    @State private var carbs: Double = 20
-    @State private var fat: Double = 5
-    @State private var quantity: Double = 100
-    @State private var unit = "g"
-    
     var body: some View {
         NavigationView {
-            Form {
-                Section("基本情報") {
-                    TextField("食品名", text: $name)
-                    
-                    HStack {
-                        Text("量")
-                        Spacer()
-                        TextField("量", value: $quantity, format: .number)
-                            .textFieldStyle(RoundedBorderTextFieldStyle())
-                            .frame(width: 80)
-                        Text(unit)
+            List {
+                ForEach(filteredFoods, id: \.id) { food in
+                    Button {
+                        foods.append(food)
+                    } label: {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(food.name)
+                                    .font(.headline)
+                                    .foregroundColor(.primary)
+                                
+                                HStack {
+                                    Text("\(Int(food.calories)) kcal")
+                                        .font(.caption)
+                                        .foregroundColor(.secondary)
+                                    
+                                    Text("P: \(Int(food.protein))g")
+                                        .font(.caption)
+                                        .foregroundColor(.green)
+                                    
+                                    Text("C: \(Int(food.carbs))g")
+                                        .font(.caption)
+                                        .foregroundColor(.blue)
+                                    
+                                    Text("F: \(Int(food.fat))g")
+                                        .font(.caption)
+                                        .foregroundColor(.orange)
+                                }
+                            }
+                            
+                            Spacer()
+                            
+                            Image(systemName: "plus.circle")
+                                .foregroundColor(.orange)
+                        }
                     }
-                }
-                
-                Section("栄養成分（100gあたり）") {
-                    HStack {
-                        Text("カロリー")
-                        Spacer()
-                        TextField("kcal", value: $calories, format: .number)
-                            .textFieldStyle(RoundedBorderTextFieldStyle())
-                            .frame(width: 80)
-                        Text("kcal")
-                    }
-                    
-                    HStack {
-                        Text("タンパク質")
-                        Spacer()
-                        TextField("g", value: $protein, format: .number)
-                            .textFieldStyle(RoundedBorderTextFieldStyle())
-                            .frame(width: 80)
-                        Text("g")
-                    }
-                    
-                    HStack {
-                        Text("炭水化物")
-                        Spacer()
-                        TextField("g", value: $carbs, format: .number)
-                            .textFieldStyle(RoundedBorderTextFieldStyle())
-                            .frame(width: 80)
-                        Text("g")
-                    }
-                    
-                    HStack {
-                        Text("脂質")
-                        Spacer()
-                        TextField("g", value: $fat, format: .number)
-                            .textFieldStyle(RoundedBorderTextFieldStyle())
-                            .frame(width: 80)
-                        Text("g")
-                    }
-                }
-                
-                if !name.isEmpty {
-                    Section("プレビュー") {
-                        let previewFood = FoodItem(
-                            name: name,
-                            calories: calories,
-                            protein: protein,
-                            carbs: carbs,
-                            fat: fat,
-                            quantity: quantity,
-                            unit: unit
-                        )
-                        
-                        FoodRow(food: previewFood)
-                    }
+                    .buttonStyle(PlainButtonStyle())
                 }
             }
-            .navigationTitle("カスタム食品")
+            .searchable(text: $searchText, prompt: "食品を検索")
+            .navigationTitle("食品を選択")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .navigationBarLeading) {
-                    Button("キャンセル") {
-                        dismiss()
-                    }
-                }
-                
                 ToolbarItem(placement: .navigationBarTrailing) {
-                    Button("追加") {
-                        let customFood = FoodItem(
-                            name: name,
-                            calories: calories,
-                            protein: protein,
-                            carbs: carbs,
-                            fat: fat,
-                            quantity: quantity,
-                            unit: unit
-                        )
-                        onAdd(customFood)
+                    Button("完了") {
                         dismiss()
                     }
-                    .disabled(name.isEmpty)
                 }
             }
         }
@@ -406,5 +275,6 @@ struct AddCustomFoodView: View {
 }
 
 #Preview {
-    AddMealView(dataManager: WorkoutDataManager(), date: Date())
+    AddMealView()
+        .environmentObject(WorkoutDataManager())
 }
